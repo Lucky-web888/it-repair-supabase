@@ -127,7 +127,7 @@ export default function ReportPage() {
           contact: contactInfo.trim(),
           contact_info: contactInfo.trim(),
           image_url: uploadedImageUrl,
-          status: "รอดำเนินการ",
+          status: "pending",
         },
       ]);
 
