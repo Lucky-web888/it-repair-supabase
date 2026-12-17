@@ -96,6 +96,7 @@ export default function ReportPage() {
           category,
           description: description.trim(),
           reporter_name: reporterName.trim(),
+          contact: contactInfo.trim(),
           contact_info: contactInfo.trim(),
           image_url: uploadedImageUrl,
           status: "รอดำเนินการ",
