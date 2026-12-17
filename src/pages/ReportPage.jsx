@@ -7,7 +7,7 @@ const ALLOWED_TYPES = ["image/jpeg", "image/jpg", "image/png"];
 
 export default function ReportPage() {
   const [assetCode, setAssetCode] = useState("");
-  const [issueType, setIssueType] = useState("ฮาร์ดแวร์ / เปิดไม่ติด / จอฟ้า");
+  const [category, setCategory] = useState("ฮาร์ดแวร์ / เปิดไม่ติด / จอฟ้า");
   const [description, setDescription] = useState("");
   const [reporterName, setReporterName] = useState("");
   const [contactInfo, setContactInfo] = useState("");
@@ -93,7 +93,7 @@ export default function ReportPage() {
         {
           ticket_code: ticketCode,
           asset_code: assetCode.trim(),
-          issue_type: issueType,
+          category,
           description: description.trim(),
           reporter_name: reporterName.trim(),
           contact_info: contactInfo.trim(),
@@ -174,8 +174,8 @@ export default function ReportPage() {
               ประเภทปัญหา
             </label>
             <select
-              value={issueType}
-              onChange={(e) => setIssueType(e.target.value)}
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               <option value="ฮาร์ดแวร์ / เปิดไม่ติด / จอฟ้า">ฮาร์ดแวร์ / เปิดไม่ติด / จอฟ้า</option>
