@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../supabaseClient';
-import { Wrench, CheckCircle2, Clock, XCircle, Save, Filter } from 'lucide-react';
+import { Wrench, CheckCircle2, Clock, XCircle, Save, Filter, ZoomIn, X } from 'lucide-react';
 
 export default function TechDashboard() {
   const [tickets, setTickets] = useState([]);
@@ -8,6 +8,7 @@ export default function TechDashboard() {
   const [loading, setLoading] = useState(true);
   const [notes, setNotes] = useState({});
   const [savingId, setSavingId] = useState(null);
+  const [previewImage, setPreviewImage] = useState(null);
 
   const fetchTickets = useCallback(async () => {
     setLoading(true);
@@ -35,6 +36,15 @@ export default function TechDashboard() {
     load();
     return () => { active = false; };
   }, [fetchTickets]);
+
+  useEffect(() => {
+    if (!previewImage) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setPreviewImage(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [previewImage]);
 
   const handleUpdateTicket = async (ticket, newStatus) => {
     setSavingId(ticket.id);
@@ -134,89 +144,144 @@ export default function TechDashboard() {
         </div>
       ) : (
         <div className="space-y-4">
-          {filteredTickets.map((ticket) => (
-            <div key={ticket.id} className="bg-white rounded-xl shadow-sm p-5 border border-gray-100">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-gray-100">
-                <div className="flex items-center gap-2.5">
-                  <span className="font-mono font-bold text-blue-600 bg-blue-50 px-2.5 py-1 rounded text-sm">
-                    {ticket.ticket_code}
+          {filteredTickets.map((ticket) => {
+            const contactValue = ticket.contact || ticket.contact_info || '-';
+            return (
+              <div key={ticket.id} className="bg-white rounded-xl shadow-sm p-5 border border-gray-100">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-gray-100">
+                  <div className="flex items-center gap-2.5">
+                    <span className="font-mono font-bold text-blue-600 bg-blue-50 px-2.5 py-1 rounded text-sm">
+                      {ticket.ticket_code}
+                    </span>
+                    <span className="font-bold text-gray-800">รหัสครุภัณฑ์: {ticket.asset_code}</span>
+                    <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded">{ticket.category}</span>
+                  </div>
+                  <span className="text-xs text-gray-400">
+                    แจ้งเมื่อ: {new Date(ticket.created_at).toLocaleString('th-TH')}
                   </span>
-                  <span className="font-bold text-gray-800">รหัสครุภัณฑ์: {ticket.asset_code}</span>
-                  <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded">{ticket.category}</span>
-                </div>
-                <span className="text-xs text-gray-400">
-                  แจ้งเมื่อ: {new Date(ticket.created_at).toLocaleString('th-TH')}
-                </span>
-              </div>
-
-              <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-                <div>
-                  <p className="font-medium text-gray-700">อาการเสีย / สถานที่:</p>
-                  <p className="text-gray-600 mt-0.5 bg-gray-50 p-2.5 rounded-lg">{ticket.description}</p>
-                  <p className="text-xs text-gray-500 mt-2">
-                    ผู้แจ้ง: <span className="font-medium text-gray-700">{ticket.reporter_name}</span> | ติดต่อ: <span className="font-medium text-gray-700">{ticket.contact}</span>
-                  </p>
                 </div>
 
-                <div className="space-y-2">
-                  <label className="block font-medium text-gray-700">บันทึกการซ่อม / อะไหล่ที่เปลี่ยน (Tech Note):</label>
-                  <textarea
-                    rows="2"
-                    value={notes[ticket.id] ?? ''}
-                    onChange={(e) => setNotes({ ...notes, [ticket.id]: e.target.value })}
-                    placeholder="ระบุรายละเอียดการแก้ไข เช่น เปลี่ยนสาย LAN, ลง Windows ใหม่..."
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                  />
+                <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                  <div>
+                    <p className="font-medium text-gray-700">อาการเสีย / สถานที่:</p>
+                    <p className="text-gray-600 mt-0.5 bg-gray-50 p-2.5 rounded-lg">{ticket.description}</p>
+                    <p className="text-xs text-gray-500 mt-2">
+                      ผู้แจ้ง: <span className="font-medium text-gray-700">{ticket.reporter_name}</span> | ติดต่อ: <span className="font-medium text-gray-700">{contactValue}</span>
+                    </p>
 
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <button
-                      disabled={savingId === ticket.id}
-                      onClick={() => handleUpdateTicket(ticket, 'in_progress')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 transition ${
-                        ticket.status === 'in_progress'
-                          ? 'bg-blue-600 text-white'
-                          : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
-                      }`}
-                    >
-                      <Wrench className="h-3.5 w-3.5" /> กำลังซ่อม
-                    </button>
+                    {ticket.image_url && (
+                      <div className="mt-3">
+                        <p className="text-xs font-medium text-gray-600 mb-1.5">รูปภาพอาการเสียที่แนบมา:</p>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewImage({ url: ticket.image_url, code: ticket.ticket_code })}
+                          className="group relative inline-flex items-center rounded-lg overflow-hidden border border-gray-200 hover:border-blue-400 transition cursor-zoom-in bg-slate-50"
+                          title="คลิกเพื่อดูรูปขนาดใหญ่"
+                        >
+                          <img
+                            src={ticket.image_url}
+                            alt={`รูปภาพอาการเสีย ${ticket.ticket_code}`}
+                            className="h-28 w-auto max-w-[220px] object-contain"
+                          />
+                          <span className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition flex items-center justify-center">
+                            <span className="opacity-0 group-hover:opacity-100 transition inline-flex items-center gap-1 bg-black/70 text-white text-xs px-2 py-1 rounded-md">
+                              <ZoomIn className="h-3.5 w-3.5" /> ขยายรูป
+                            </span>
+                          </span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
 
-                    <button
-                      disabled={savingId === ticket.id}
-                      onClick={() => handleUpdateTicket(ticket, 'completed')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 transition ${
-                        ticket.status === 'completed'
-                          ? 'bg-green-600 text-white'
-                          : 'bg-green-50 text-green-700 hover:bg-green-100'
-                      }`}
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" /> ซ่อมเสร็จสิ้น
-                    </button>
+                  <div className="space-y-2">
+                    <label className="block font-medium text-gray-700">บันทึกการซ่อม / อะไหล่ที่เปลี่ยน (Tech Note):</label>
+                    <textarea
+                      rows="2"
+                      value={notes[ticket.id] ?? ''}
+                      onChange={(e) => setNotes({ ...notes, [ticket.id]: e.target.value })}
+                      placeholder="ระบุรายละเอียดการแก้ไข เช่น เปลี่ยนสาย LAN, ลง Windows ใหม่..."
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                    />
 
-                    <button
-                      disabled={savingId === ticket.id}
-                      onClick={() => handleUpdateTicket(ticket, 'cancelled')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 transition ${
-                        ticket.status === 'cancelled'
-                          ? 'bg-red-600 text-white'
-                          : 'bg-red-50 text-red-700 hover:bg-red-100'
-                      }`}
-                    >
-                      <XCircle className="h-3.5 w-3.5" /> ยกเลิก
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        disabled={savingId === ticket.id}
+                        onClick={() => handleUpdateTicket(ticket, 'in_progress')}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 transition cursor-pointer ${ticket.status === 'in_progress'
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
+                          }`}
+                      >
+                        <Wrench className="h-3.5 w-3.5" /> กำลังซ่อม
+                      </button>
 
-                    <button
-                      disabled={savingId === ticket.id}
-                      onClick={() => handleUpdateTicket(ticket, ticket.status)}
-                      className="ml-auto bg-gray-800 hover:bg-gray-900 text-white px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1"
-                    >
-                      <Save className="h-3.5 w-3.5" /> บันทึกโน้ต
-                    </button>
+                      <button
+                        disabled={savingId === ticket.id}
+                        onClick={() => handleUpdateTicket(ticket, 'completed')}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 transition cursor-pointer ${ticket.status === 'completed'
+                            ? 'bg-green-600 text-white'
+                            : 'bg-green-50 text-green-700 hover:bg-green-100'
+                          }`}
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" /> ซ่อมเสร็จสิ้น
+                      </button>
+
+                      <button
+                        disabled={savingId === ticket.id}
+                        onClick={() => handleUpdateTicket(ticket, 'cancelled')}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 transition cursor-pointer ${ticket.status === 'cancelled'
+                            ? 'bg-red-600 text-white'
+                            : 'bg-red-50 text-red-700 hover:bg-red-100'
+                          }`}
+                      >
+                        <XCircle className="h-3.5 w-3.5" /> ยกเลิก
+                      </button>
+
+                      <button
+                        disabled={savingId === ticket.id}
+                        onClick={() => handleUpdateTicket(ticket, ticket.status)}
+                        className="ml-auto bg-gray-800 hover:bg-gray-900 text-white px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer"
+                      >
+                        <Save className="h-3.5 w-3.5" /> บันทึกโน้ต
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Modal ขยายรูปภาพอาการเสีย */}
+      {previewImage && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+          onClick={() => setPreviewImage(null)}
+        >
+          <div
+            className="relative max-w-4xl max-h-[90vh] bg-white rounded-2xl p-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-2 mb-2 border-b border-gray-100">
+              <span className="text-xs font-semibold text-gray-700">
+                รูปภาพอาการเสีย {previewImage.code ? `(${previewImage.code})` : ''}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPreviewImage(null)}
+                className="w-7 h-7 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 flex items-center justify-center transition cursor-pointer"
+                title="ปิด (Esc)"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
-          ))}
+            <img
+              src={previewImage.url}
+              alt="รูปภาพอาการเสียขนาดใหญ่"
+              className="max-w-full max-h-[78vh] rounded-lg object-contain mx-auto bg-slate-50"
+            />
+          </div>
         </div>
       )}
     </div>
