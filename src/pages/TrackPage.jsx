@@ -1,83 +1,141 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
-import { Search, Clock, Wrench, CheckCircle2, XCircle, FileText } from 'lucide-react';
+import { Search, Clock, Wrench, CheckCircle2, XCircle, FileText, Trash2 } from 'lucide-react';
+
+const STORAGE_KEY = 'it_repair_my_ticket_codes';
+
+function loadSavedCodes() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveTicketCodes(codes) {
+  try {
+    const unique = [...new Set(codes.map((c) => c.trim().toUpperCase()).filter(Boolean))].slice(0, 20);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(unique));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 export default function TrackPage() {
   const [searchParams] = useSearchParams();
   const [keyword, setKeyword] = useState(searchParams.get('code') || '');
   const [tickets, setTickets] = useState([]);
+  const [savedCodes, setSavedCodes] = useState(() => loadSavedCodes());
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
+  const [notice, setNotice] = useState('');
 
-  const fetchRecentTickets = useCallback(async () => {
-    const { data } = await supabase
-      .from('tickets')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(10);
-    if (data) setTickets(data);
-  }, []);
-
-  const handleSearch = useCallback(async (e, overrideKeyword) => {
-    if (e) e.preventDefault();
-    const queryText = (overrideKeyword ?? keyword).trim().toUpperCase();
-    if (!queryText) {
-      fetchRecentTickets();
-      setSearched(false);
+  const fetchMyTicketsByCodes = useCallback(async (codes) => {
+    const cleanCodes = [...new Set(codes.map((c) => c.trim().toUpperCase()).filter(Boolean))];
+    if (cleanCodes.length === 0) {
+      setTickets([]);
       return;
     }
 
     setLoading(true);
-    setSearched(true);
-
     const { data, error } = await supabase
       .from('tickets')
       .select('*')
-      .or(`ticket_code.ilike.%${queryText}%,asset_code.ilike.%${queryText}%`)
+      .in('ticket_code', cleanCodes)
       .order('created_at', { ascending: false });
 
     if (!error && data) {
       setTickets(data);
     }
     setLoading(false);
-  }, [keyword, fetchRecentTickets]);
+  }, []);
+
+  const handleSearch = useCallback(async (e, overrideKeyword) => {
+    if (e) e.preventDefault();
+    const rawInput = (overrideKeyword ?? keyword).trim();
+    setNotice('');
+
+    if (!rawInput) {
+      setSearched(false);
+      await fetchMyTicketsByCodes(savedCodes);
+      return;
+    }
+
+    setLoading(true);
+    setSearched(true);
+
+    const upperCode = rawInput.toUpperCase();
+    const isTicketCode = /^TK-\d{6}-\d{4}$/.test(upperCode);
+
+    let query = supabase.from('tickets').select('*');
+
+    if (isTicketCode) {
+      query = query.eq('ticket_code', upperCode);
+    } else {
+      // ค้นหาด้วยเบอร์โทร / Line ID ของผู้แจ้งแบบตรงตัว
+      query = query.or(`contact_info.eq.${rawInput},contact.eq.${rawInput}`);
+    }
+
+    const { data, error } = await query.order('created_at', { ascending: false });
+
+    if (!error && data) {
+      setTickets(data);
+      if (data.length > 0) {
+        const foundCodes = data.map((row) => row.ticket_code).filter(Boolean);
+        const nextCodes = [...new Set([...foundCodes, ...savedCodes])];
+        saveTicketCodes(nextCodes);
+        setSavedCodes(nextCodes);
+      }
+    }
+    setLoading(false);
+  }, [keyword, fetchMyTicketsByCodes, savedCodes]);
 
   useEffect(() => {
-    let active = true;
-    const init = async () => {
-      const codeParam = searchParams.get('code');
-      if (codeParam) {
-        await handleSearch(null, codeParam);
-      } else if (active) {
-        await fetchRecentTickets();
-      }
-    };
-    init();
-    return () => { active = false; };
-  }, [searchParams, handleSearch, fetchRecentTickets]);
+    const codeParam = searchParams.get('code');
+    if (codeParam) {
+      setKeyword(codeParam);
+      handleSearch(null, codeParam);
+    } else {
+      fetchMyTicketsByCodes(savedCodes);
+    }
+  }, [searchParams, handleSearch, fetchMyTicketsByCodes, savedCodes]);
+
+  const handleClearMyHistory = () => {
+    localStorage.removeItem(STORAGE_KEY);
+    setSavedCodes([]);
+    setTickets([]);
+    setSearched(false);
+    setNotice('ล้างรายการติดตามของเครื่องนี้แล้ว สามารถกรอกรหัสใบแจ้งซ่อมหรือเบอร์โทรเพื่อค้นหาใหม่ได้ครับ');
+  };
 
   const getStatusBadge = (status) => {
     switch (status) {
       case 'pending':
+      case 'รอดำเนินการ':
         return (
           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
             <Clock className="h-3.5 w-3.5" /> รอดำเนินการ
           </span>
         );
       case 'in_progress':
+      case 'กำลังซ่อม':
         return (
           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
             <Wrench className="h-3.5 w-3.5" /> กำลังซ่อม
           </span>
         );
       case 'completed':
+      case 'ซ่อมเสร็จสิ้น':
         return (
           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
             <CheckCircle2 className="h-3.5 w-3.5" /> ซ่อมเสร็จสิ้น
           </span>
         );
       case 'cancelled':
+      case 'ยกเลิก / ซ่อมไม่ได้':
         return (
           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">
             <XCircle className="h-3.5 w-3.5" /> ยกเลิก / ซ่อมไม่ได้
@@ -91,8 +149,10 @@ export default function TrackPage() {
   return (
     <div className="max-w-4xl mx-auto">
       <div className="bg-white rounded-xl shadow-md p-6 mb-6 border border-gray-100">
-        <h1 className="text-xl font-bold text-gray-800 mb-2">ติดตามสถานะงานซ่อม</h1>
-        <p className="text-sm text-gray-500 mb-4">ค้นหาด้วยรหัสใบแจ้งซ่อม (เช่น TK-261209-1234) หรือ รหัสครุภัณฑ์ (เช่น PC-LAB1-01)</p>
+        <h1 className="text-xl font-bold text-gray-800 mb-2">ติดตามสถานะงานซ่อมของฉัน</h1>
+        <p className="text-sm text-gray-500 mb-4">
+          กรอกรหัสใบแจ้งซ่อมของตัวเอง (เช่น TK-261217-4580) หรือเบอร์โทร / Line ID ที่ใช้แจ้งเพื่อดูเฉพาะรายการของคุณ
+        </p>
 
         <form onSubmit={handleSearch} className="flex gap-2">
           <div className="relative flex-1">
@@ -101,8 +161,8 @@ export default function TrackPage() {
               type="text"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
-              placeholder="กรอกรหัสใบแจ้งซ่อม หรือ รหัสครุภัณฑ์..."
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none uppercase"
+              placeholder="กรอกรหัสใบแจ้งซ่อม (TK-...) หรือ เบอร์โทร / Line ID..."
+              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
             />
           </div>
           <button
@@ -113,17 +173,39 @@ export default function TrackPage() {
             {loading ? 'กำลังค้นหา...' : 'ค้นหา'}
           </button>
         </form>
+
+        {notice && (
+          <p className="mt-3 text-xs text-blue-700 bg-blue-50 border border-blue-100 rounded-lg px-3 py-2">
+            {notice}
+          </p>
+        )}
       </div>
 
       {/* รายการผลลัพธ์ */}
       <div className="space-y-4">
-        <h2 className="text-sm font-semibold text-gray-600">
-          {searched ? `ผลการค้นหา (${tickets.length} รายการ)` : 'รายการแจ้งซ่อมล่าสุดในระบบ'}
-        </h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-gray-600">
+            {searched
+              ? `ผลการค้นหาของคุณ (${tickets.length} รายการ)`
+              : `รายการแจ้งซ่อมของฉัน (${tickets.length} รายการ)`}
+          </h2>
+
+          {tickets.length > 0 && !searched && (
+            <button
+              type="button"
+              onClick={handleClearMyHistory}
+              className="inline-flex items-center gap-1 text-xs text-gray-500 hover:text-red-600 transition"
+            >
+              <Trash2 className="h-3.5 w-3.5" /> ล้างประวัติเครื่องนี้
+            </button>
+          )}
+        </div>
 
         {tickets.length === 0 ? (
           <div className="bg-white rounded-xl p-8 text-center text-gray-500 border border-gray-100">
-            ไม่พบข้อมูลรายการแจ้งซ่อมที่ค้นหา
+            {searched
+              ? 'ไม่พบรายการแจ้งซ่อมที่ตรงกับรหัสใบแจ้งซ่อมหรือเบอร์โทร/Line ID ที่ระบุ'
+              : 'ยังไม่มีรายการที่บันทึกไว้ในเครื่องนี้ กรุณากรอกรหัสใบแจ้งซ่อม (TK-...) หรือเบอร์โทร/Line ID ของคุณเพื่อตรวจสอบสถานะครับ'}
           </div>
         ) : (
           tickets.map((item) => (
@@ -150,6 +232,16 @@ export default function TrackPage() {
                   </p>
                 </div>
               </div>
+
+              {item.image_url && (
+                <div className="mt-3">
+                  <img
+                    src={item.image_url}
+                    alt={`รูปภาพอาการเสีย ${item.ticket_code}`}
+                    className="max-h-56 rounded-lg border border-gray-200 object-contain bg-slate-50"
+                  />
+                </div>
+              )}
 
               {item.tech_note && (
                 <div className="mt-3 p-3 bg-gray-50 rounded-lg border border-gray-200 text-sm flex items-start gap-2">
